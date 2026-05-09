@@ -1,0 +1,226 @@
+#include <iostream>
+#include <vector>
+#include <fstream>
+using namespace std;
+
+class Person {
+protected:
+    string name;
+public:
+    Person(string n = "") : name(n) {}
+    string getName() const { return name; }
+    virtual void info() {
+        cout << "Name: " << name << endl;
+    }
+};
+
+class Car {
+public:
+    string model;
+    bool isBroken;
+
+    Car(string m = "Unknown", bool b = false) {
+        model = m;
+        isBroken = b;
+    }
+};
+
+class Trip {
+public:
+    string destination;
+    bool done;
+
+    Trip(string d = "", bool dn = false) {
+        destination = d;
+        done = dn;
+    }
+};
+
+class Driver : public Person {
+public:
+    bool active;
+    Car* car;
+    Trip* trip;
+
+    Driver(string n = "", bool a = true) : Person(n) {
+        active = a;
+        car = nullptr;
+        trip = nullptr;
+    }
+
+    void assign(Car* c, Trip* t) {
+        car = c;
+        trip = t;
+    }
+
+    void completeTrip() {
+        if (trip) {
+            trip->done = true;
+            cout << name << " completed trip to " << trip->destination << endl;
+        } else {
+            cout << "No trip assigned\n";
+        }
+    }
+
+    void requestRepair() {
+        if (car) {
+            car->isBroken = true;
+            cout << name << " reported repair\n";
+        }
+    }
+
+    void info() override {
+        cout << "Driver: " << name
+             << " | " << (active ? "Active" : "Blocked") << endl;
+    }
+};
+
+class Dispatcher : public Person {
+public:
+    Dispatcher(string n = "") : Person(n) {}
+
+    void assignTrip(Driver &d, Car &c, Trip &t) {
+        if (!d.active) {
+            cout << "Driver blocked!\n";
+            return;
+        }
+        d.assign(&c, &t);
+        cout << "Trip assigned\n";
+    }
+
+    void blockDriver(Driver &d) {
+        d.active = false;
+        cout << "Driver blocked\n";
+    }
+};
+
+void saveAll(vector<Driver>& drivers, vector<Car>& cars, vector<Trip>& trips) {
+    ofstream f("data.txt");
+
+    f << "DRIVERS\n";
+    for (auto &d : drivers)
+        f << d.active << " " << d.getName() << endl;
+
+    f << "CARS\n";
+    for (auto &c : cars)
+        f << c.model << " " << c.isBroken << endl;
+
+    f << "TRIPS\n";
+    for (auto &t : trips)
+        f << t.destination << " " << t.done << endl;
+
+    f.close();
+}
+
+void loadAll(vector<Driver>& drivers, vector<Car>& cars, vector<Trip>& trips) {
+    ifstream f("data.txt");
+    if (!f) return;
+
+    string section;
+    while (f >> section) {
+
+        if (section == "DRIVERS") {
+            string name; bool active;
+            while (f.peek() != EOF) {
+                streampos pos = f.tellg();
+                string next;
+                f >> next;
+                if (next == "CARS" || next == "TRIPS") {
+                    f.seekg(pos);
+                    break;
+                }
+                active = stoi(next);
+                f >> name;
+                drivers.push_back(Driver(name, active));
+            }
+        }
+
+        if (section == "CARS") {
+            string model; bool broken;
+            while (f.peek() != EOF) {
+                streampos pos = f.tellg();
+                string next;
+                f >> next;
+                if (next == "TRIPS") {
+                    f.seekg(pos);
+                    break;
+                }
+                model = next;
+                f >> broken;
+                cars.push_back(Car(model, broken));
+            }
+        }
+
+        if (section == "TRIPS") {
+            string dest; bool done;
+            while (f >> dest >> done)
+                trips.push_back(Trip(dest, done));
+        }
+    }
+    f.close();
+}
+
+int main() {
+    vector<Driver> drivers;
+    vector<Car> cars;
+    vector<Trip> trips;
+
+    Dispatcher disp("Dispatcher");
+
+    loadAll(drivers, cars, trips);
+
+    if (drivers.empty()) {
+        for (int i = 0; i < 10; i++)
+            drivers.push_back(Driver("Driver" + to_string(i+1)));
+
+        cars = {Car("BMW"), Car("Audi"), Car("Ford")};
+        trips = {Trip("Kyiv"), Trip("Lviv"), Trip("Odesa")};
+    }
+
+    int choice;
+
+    do {
+        cout << "\n1.Assign Trip\n2.Show Drivers\n3.Repair\n4.Complete\n5.Block\n0.Exit\n> ";
+        cin >> choice;
+
+        int i;
+        switch (choice) {
+
+        case 1:
+            cout << "Driver index: "; cin >> i;
+            if (i < drivers.size())
+                disp.assignTrip(drivers[i], cars[i%cars.size()], trips[i%trips.size()]);
+            break;
+
+        case 2:
+            for (int i = 0; i < drivers.size(); i++) {
+                cout << i << ". ";
+                drivers[i].info();
+            }
+            break;
+
+        case 3:
+            cout << "Driver index: "; cin >> i;
+            if (i < drivers.size())
+                drivers[i].requestRepair();
+            break;
+
+        case 4:
+            cout << "Driver index: "; cin >> i;
+            if (i < drivers.size())
+                drivers[i].completeTrip();
+            break;
+
+        case 5:
+            cout << "Driver index: "; cin >> i;
+            if (i < drivers.size())
+                disp.blockDriver(drivers[i]);
+            break;
+        }
+
+    } while (choice != 0);
+
+    saveAll(drivers, cars, trips);
+
+    return 0;
+}
